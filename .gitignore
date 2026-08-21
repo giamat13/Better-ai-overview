@@ -1,3 +1,0 @@
-# Written by Chrome into the unpacked extension's own folder when it indexes
-# declarativeNetRequest static rulesets — not part of the source.
-/_metadata/

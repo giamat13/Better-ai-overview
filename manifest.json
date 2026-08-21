@@ -2,27 +2,15 @@
   "manifest_version": 3,
   "name": "Google Search + Perplexity Split View",
   "short_name": "Perplexity Split",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "On every Google search, opens a small Perplexity answer window docked to the side, and relabels Google's AI Overview box as \"Gemini\".",
   "permissions": [
     "storage",
-    "webNavigation",
-    "sidePanel",
-    "declarativeNetRequestWithHostAccess"
-  ],
-  "host_permissions": [
-    "https://www.perplexity.ai/*"
+    "system.display",
+    "webNavigation"
   ],
   "background": {
     "service_worker": "background.js"
-  },
-  "side_panel": {
-    "default_path": "sidepanel.html"
-  },
-  "declarative_net_request": {
-    "rule_resources": [
-      { "id": "perplexity_frame", "enabled": true, "path": "rules.json" }
-    ]
   },
   "content_scripts": [
     {
@@ -70,17 +58,11 @@
     }
   ],
   "action": {
-    "default_title": "Open the Perplexity side panel",
+    "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
-    }
-  },
-  "commands": {
-    "open-side-panel": {
-      "suggested_key": { "default": "Ctrl+Shift+Y", "mac": "Command+Shift+Y" },
-      "description": "Open the Perplexity side panel"
     }
   },
   "icons": {

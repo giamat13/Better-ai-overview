@@ -1,61 +1,6 @@
 importScripts("common.js");
 
-const EXT_VERSION = chrome.runtime.getManifest().version;
-
-// Surfaces state on the toolbar icon itself (badge + hover tooltip), since the
-// user may not have Chrome DevTools open on the service worker's console.
-function setIdleTitle() {
-  chrome.action.setTitle({ title: `Perplexity Split View (v${EXT_VERSION} loaded)` }).catch(() => {});
-}
-
-function flashBadge(tabId, text, color, ms = 2500) {
-  const target = tabId != null ? { tabId } : {};
-  chrome.action.setBadgeText({ ...target, text }).catch(() => {});
-  chrome.action.setBadgeBackgroundColor({ ...target, color }).catch(() => {});
-  if (ms) {
-    setTimeout(() => {
-      chrome.action.setBadgeText({ ...target, text: "" }).catch(() => {});
-    }, ms);
-  }
-}
-
-function showError(tabId, label, err) {
-  console.error(`[perplexity-split] ${label}`, err);
-  flashBadge(tabId, "ERR", "#d33d2f", 6000);
-  const target = tabId != null ? { tabId } : {};
-  chrome.action.setTitle({ ...target, title: `Perplexity Split View — ${label}: ${err?.message || err}` }).catch(() => {});
-}
-
-setIdleTitle();
-
-// Primary way to open the panel: an explicit click handler (rather than
-// chrome.sidePanel.setPanelBehavior) so a failure here is actually observable —
-// setPanelBehavior hands click-handling to Chrome internally and never reports
-// back whether it worked, which made this impossible to debug.
-chrome.action.onClicked.addListener(async (tab) => {
-  if (!tab?.id) return;
-  try {
-    await chrome.sidePanel.open({ tabId: tab.id });
-    flashBadge(tab.id, "OK", "#1a7f37");
-  } catch (e) {
-    showError(tab.id, "icon click failed to open panel", e);
-  }
-});
-
-// Keyboard-shortcut fallback (chrome://extensions/shortcuts), independent of the
-// toolbar icon above. chrome.commands.onCommand is itself a trusted user gesture.
-chrome.commands.onCommand.addListener(async (command) => {
-  if (command !== "open-side-panel") return;
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab?.id) return;
-  try {
-    await chrome.sidePanel.open({ tabId: tab.id });
-    flashBadge(tab.id, "OK", "#1a7f37");
-  } catch (e) {
-    showError(tab.id, "shortcut failed to open panel", e);
-  }
-});
-
+const SESSION_KEYS = ["pplxWindowId", "pplxTabId"];
 let lastHandledQuery = null;
 let lastHandledAt = 0;
 
@@ -76,36 +21,88 @@ function isGoogleSearchUrl(urlString) {
   return query ? query : null;
 }
 
-async function showQueryInSidePanel(query, tabId) {
-  console.log("[perplexity-split] search detected:", query, "tab", tabId);
-  // Visible proof (even with DevTools closed) that this search was detected at
-  // all — a blue dot that flashes on the icon for every matched Google search.
-  flashBadge(tabId, "●", "#1a73e8", 1500);
+async function findDisplayForWindow(win) {
+  const displays = await chrome.system.display.getInfo();
+  const centerX = (win.left ?? 0) + (win.width ?? 0) / 2;
+  const centerY = (win.top ?? 0) + (win.height ?? 0) / 2;
+  const match = displays.find((d) => {
+    const b = d.workArea;
+    return centerX >= b.left && centerX <= b.left + b.width && centerY >= b.top && centerY <= b.top + b.height;
+  });
+  return match || displays[0];
+}
 
+async function openOrUpdatePerplexity(query, sourceTabId) {
   const settings = await getSettings();
-  if (!settings.enabled || !settings.splitEnabled) {
-    console.log("[perplexity-split] skipped: disabled in settings", settings);
+  if (!settings.enabled || !settings.splitEnabled) return;
+
+  let sourceTab;
+  try {
+    sourceTab = await chrome.tabs.get(sourceTabId);
+  } catch {
+    return;
+  }
+  let sourceWindow;
+  try {
+    sourceWindow = await chrome.windows.get(sourceTab.windowId);
+  } catch {
     return;
   }
 
-  await chrome.storage.session.set({ currentQuery: query });
+  const display = await findDisplayForWindow(sourceWindow);
+  const work = display.workArea;
+  const panelWidth = Math.min(settings.panelWidth, Math.round(work.width * 0.6));
 
-  try {
-    await chrome.sidePanel.setOptions({ tabId, path: "sidepanel.html", enabled: true });
-  } catch (e) {
-    console.error("[perplexity-split] setOptions failed", e);
+  const pplxRect = {
+    left: work.left + work.width - panelWidth,
+    top: work.top,
+    width: panelWidth,
+    height: work.height,
+  };
+
+  if (settings.resizeMainWindow) {
+    const mainRect = {
+      left: work.left,
+      top: work.top,
+      width: work.width - panelWidth,
+      height: work.height,
+    };
+    chrome.windows.update(sourceWindow.id, mainRect).catch(() => {});
   }
 
-  // Best-effort only: this call happens outside a user gesture (it's triggered
-  // by a navigation event, not a click), so Chrome is expected to reject it with
-  // "may only be called in response to a user gesture" — that's normal, not an
-  // error condition, which is why it's intentionally not routed through
-  // showError(). It only succeeds if the panel is already open in this window.
-  chrome.sidePanel.open({ tabId }).catch(() => {});
+  const url = perplexitySearchUrl(query);
+  const session = await chrome.storage.session.get(SESSION_KEYS);
 
-  // Nudge an already-open panel directly, in case its own storage read raced
-  // the write above.
-  chrome.runtime.sendMessage({ type: "query-update", query }).catch(() => {});
+  if (session.pplxWindowId) {
+    try {
+      await chrome.windows.get(session.pplxWindowId);
+      await chrome.tabs.update(session.pplxTabId, { url });
+      await chrome.windows.update(session.pplxWindowId, {
+        left: pplxRect.left,
+        top: pplxRect.top,
+        width: pplxRect.width,
+        height: pplxRect.height,
+      });
+      return;
+    } catch {
+      // Stale window/tab id (user closed it) — fall through and create a new one.
+    }
+  }
+
+  const created = await chrome.windows.create({
+    url,
+    type: "popup",
+    left: pplxRect.left,
+    top: pplxRect.top,
+    width: pplxRect.width,
+    height: pplxRect.height,
+    focused: false,
+  });
+
+  await chrome.storage.session.set({
+    pplxWindowId: created.id,
+    pplxTabId: created.tabs[0].id,
+  });
 }
 
 function processQuery(query, tabId) {
@@ -114,7 +111,7 @@ function processQuery(query, tabId) {
   lastHandledQuery = query;
   lastHandledAt = now;
 
-  showQueryInSidePanel(query, tabId);
+  openOrUpdatePerplexity(query, tabId);
 }
 
 function handleNavigation(details) {
@@ -136,5 +133,12 @@ chrome.webNavigation.onHistoryStateUpdated.addListener(handleNavigation, {
 chrome.runtime.onMessage.addListener((message, sender) => {
   if (message?.type === "google-search" && message.query && sender.tab?.id != null) {
     processQuery(message.query, sender.tab.id);
+  }
+});
+
+chrome.windows.onRemoved.addListener(async (windowId) => {
+  const session = await chrome.storage.session.get(SESSION_KEYS);
+  if (session.pplxWindowId === windowId) {
+    await chrome.storage.session.remove(SESSION_KEYS);
   }
 });
