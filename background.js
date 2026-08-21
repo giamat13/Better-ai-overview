@@ -1,32 +1,59 @@
 importScripts("common.js");
 
-// Runs every time the service worker starts (not just on install/update), since
-// that's the only reliable way to make sure this setting actually took effect —
-// relying solely on chrome.runtime.onInstalled can silently no-op on a manual
-// "Reload" of an unpacked extension in chrome://extensions. Guarded with a
-// try/catch too: a synchronous throw here (e.g. on a Chrome too old to have
-// chrome.sidePanel) would otherwise stop every listener below from registering.
-try {
-  chrome.sidePanel
-    .setPanelBehavior({ openPanelOnActionClick: true })
-    .then(() => console.log("[perplexity-split] setPanelBehavior ok"))
-    .catch((e) => console.error("[perplexity-split] setPanelBehavior failed", e));
-} catch (e) {
-  // chrome.sidePanel unavailable — requires Chrome 114+.
-  console.error("[perplexity-split] chrome.sidePanel unavailable", e);
+const EXT_VERSION = chrome.runtime.getManifest().version;
+
+// Surfaces state on the toolbar icon itself (badge + hover tooltip), since the
+// user may not have Chrome DevTools open on the service worker's console.
+function setIdleTitle() {
+  chrome.action.setTitle({ title: `Perplexity Split View (v${EXT_VERSION} loaded)` }).catch(() => {});
 }
 
+function flashBadge(tabId, text, color, ms = 2500) {
+  const target = tabId != null ? { tabId } : {};
+  chrome.action.setBadgeText({ ...target, text }).catch(() => {});
+  chrome.action.setBadgeBackgroundColor({ ...target, color }).catch(() => {});
+  if (ms) {
+    setTimeout(() => {
+      chrome.action.setBadgeText({ ...target, text: "" }).catch(() => {});
+    }, ms);
+  }
+}
+
+function showError(tabId, label, err) {
+  console.error(`[perplexity-split] ${label}`, err);
+  flashBadge(tabId, "ERR", "#d33d2f", 6000);
+  const target = tabId != null ? { tabId } : {};
+  chrome.action.setTitle({ ...target, title: `Perplexity Split View — ${label}: ${err?.message || err}` }).catch(() => {});
+}
+
+setIdleTitle();
+
+// Primary way to open the panel: an explicit click handler (rather than
+// chrome.sidePanel.setPanelBehavior) so a failure here is actually observable —
+// setPanelBehavior hands click-handling to Chrome internally and never reports
+// back whether it worked, which made this impossible to debug.
+chrome.action.onClicked.addListener(async (tab) => {
+  if (!tab?.id) return;
+  try {
+    await chrome.sidePanel.open({ tabId: tab.id });
+    flashBadge(tab.id, "OK", "#1a7f37");
+  } catch (e) {
+    showError(tab.id, "icon click failed to open panel", e);
+  }
+});
+
 // Keyboard-shortcut fallback (chrome://extensions/shortcuts), independent of the
-// toolbar icon's click behavior above, in case that path doesn't fire for some
-// reason. chrome.commands.onCommand is itself a trusted user gesture.
+// toolbar icon above. chrome.commands.onCommand is itself a trusted user gesture.
 chrome.commands.onCommand.addListener(async (command) => {
   if (command !== "open-side-panel") return;
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab?.id) return;
-  chrome.sidePanel
-    .open({ tabId: tab.id })
-    .then(() => console.log("[perplexity-split] opened via keyboard shortcut"))
-    .catch((e) => console.error("[perplexity-split] shortcut open failed", e));
+  try {
+    await chrome.sidePanel.open({ tabId: tab.id });
+    flashBadge(tab.id, "OK", "#1a7f37");
+  } catch (e) {
+    showError(tab.id, "shortcut failed to open panel", e);
+  }
 });
 
 let lastHandledQuery = null;
@@ -51,6 +78,10 @@ function isGoogleSearchUrl(urlString) {
 
 async function showQueryInSidePanel(query, tabId) {
   console.log("[perplexity-split] search detected:", query, "tab", tabId);
+  // Visible proof (even with DevTools closed) that this search was detected at
+  // all — a blue dot that flashes on the icon for every matched Google search.
+  flashBadge(tabId, "●", "#1a73e8", 1500);
+
   const settings = await getSettings();
   if (!settings.enabled || !settings.splitEnabled) {
     console.log("[perplexity-split] skipped: disabled in settings", settings);
@@ -61,14 +92,15 @@ async function showQueryInSidePanel(query, tabId) {
 
   try {
     await chrome.sidePanel.setOptions({ tabId, path: "sidepanel.html", enabled: true });
-  } catch {
-    // Tab may already be gone by the time this resolves — nothing to do.
+  } catch (e) {
+    console.error("[perplexity-split] setOptions failed", e);
   }
 
-  // Only works if the panel is already open (or this call happens to still be
-  // inside the user gesture that triggered the navigation); Chrome requires a
-  // user gesture to auto-open the panel, so the user opens it once via the
-  // toolbar icon and it then stays in sync with every search automatically.
+  // Best-effort only: this call happens outside a user gesture (it's triggered
+  // by a navigation event, not a click), so Chrome is expected to reject it with
+  // "may only be called in response to a user gesture" — that's normal, not an
+  // error condition, which is why it's intentionally not routed through
+  // showError(). It only succeeds if the panel is already open in this window.
   chrome.sidePanel.open({ tabId }).catch(() => {});
 
   // Nudge an already-open panel directly, in case its own storage read raced
