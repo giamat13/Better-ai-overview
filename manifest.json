@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Google Search + Perplexity Split View",
   "short_name": "Perplexity Split",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "On every Google search, opens a small Perplexity answer window docked to the side, and relabels Google's AI Overview box as \"Gemini\".",
   "permissions": [
     "storage",
@@ -70,6 +70,7 @@
     }
   ],
   "action": {
+    "default_title": "Open the Perplexity side panel",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",

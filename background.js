@@ -1,5 +1,17 @@
 importScripts("common.js");
 
+// Runs every time the service worker starts (not just on install/update), since
+// that's the only reliable way to make sure this setting actually took effect —
+// relying solely on chrome.runtime.onInstalled can silently no-op on a manual
+// "Reload" of an unpacked extension in chrome://extensions. Guarded with a
+// try/catch too: a synchronous throw here (e.g. on a Chrome too old to have
+// chrome.sidePanel) would otherwise stop every listener below from registering.
+try {
+  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+} catch {
+  // chrome.sidePanel unavailable — requires Chrome 114+.
+}
+
 let lastHandledQuery = null;
 let lastHandledAt = 0;
 
@@ -72,8 +84,4 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   if (message?.type === "google-search" && message.query && sender.tab?.id != null) {
     processQuery(message.query, sender.tab.id);
   }
-});
-
-chrome.runtime.onInstalled.addListener(() => {
-  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
 });
