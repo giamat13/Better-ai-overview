@@ -1,0 +1,73 @@
+{
+  "manifest_version": 3,
+  "name": "Google Search + Perplexity Split View",
+  "short_name": "Perplexity Split",
+  "version": "1.0.0",
+  "description": "On every Google search, opens a small Perplexity answer window docked to the side, and relabels Google's AI Overview box as \"Gemini\".",
+  "permissions": [
+    "storage",
+    "system.display",
+    "webNavigation"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.google.com/search*",
+        "*://*.google.co.il/search*",
+        "*://*.google.co.uk/search*",
+        "*://*.google.ca/search*",
+        "*://*.google.com.au/search*",
+        "*://*.google.de/search*",
+        "*://*.google.fr/search*",
+        "*://*.google.es/search*",
+        "*://*.google.it/search*",
+        "*://*.google.nl/search*",
+        "*://*.google.be/search*",
+        "*://*.google.ch/search*",
+        "*://*.google.at/search*",
+        "*://*.google.se/search*",
+        "*://*.google.no/search*",
+        "*://*.google.dk/search*",
+        "*://*.google.fi/search*",
+        "*://*.google.pl/search*",
+        "*://*.google.pt/search*",
+        "*://*.google.gr/search*",
+        "*://*.google.ie/search*",
+        "*://*.google.co.nz/search*",
+        "*://*.google.com.mx/search*",
+        "*://*.google.com.br/search*",
+        "*://*.google.com.ar/search*",
+        "*://*.google.com.tr/search*",
+        "*://*.google.co.za/search*",
+        "*://*.google.com.sg/search*",
+        "*://*.google.com.hk/search*",
+        "*://*.google.co.jp/search*",
+        "*://*.google.co.kr/search*",
+        "*://*.google.co.in/search*",
+        "*://*.google.ru/search*",
+        "*://*.google.ae/search*",
+        "*://*.google.com.eg/search*",
+        "*://*.google.co.th/search*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}
