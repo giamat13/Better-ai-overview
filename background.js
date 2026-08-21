@@ -7,10 +7,27 @@ importScripts("common.js");
 // try/catch too: a synchronous throw here (e.g. on a Chrome too old to have
 // chrome.sidePanel) would otherwise stop every listener below from registering.
 try {
-  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
-} catch {
+  chrome.sidePanel
+    .setPanelBehavior({ openPanelOnActionClick: true })
+    .then(() => console.log("[perplexity-split] setPanelBehavior ok"))
+    .catch((e) => console.error("[perplexity-split] setPanelBehavior failed", e));
+} catch (e) {
   // chrome.sidePanel unavailable — requires Chrome 114+.
+  console.error("[perplexity-split] chrome.sidePanel unavailable", e);
 }
+
+// Keyboard-shortcut fallback (chrome://extensions/shortcuts), independent of the
+// toolbar icon's click behavior above, in case that path doesn't fire for some
+// reason. chrome.commands.onCommand is itself a trusted user gesture.
+chrome.commands.onCommand.addListener(async (command) => {
+  if (command !== "open-side-panel") return;
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab?.id) return;
+  chrome.sidePanel
+    .open({ tabId: tab.id })
+    .then(() => console.log("[perplexity-split] opened via keyboard shortcut"))
+    .catch((e) => console.error("[perplexity-split] shortcut open failed", e));
+});
 
 let lastHandledQuery = null;
 let lastHandledAt = 0;
@@ -33,8 +50,12 @@ function isGoogleSearchUrl(urlString) {
 }
 
 async function showQueryInSidePanel(query, tabId) {
+  console.log("[perplexity-split] search detected:", query, "tab", tabId);
   const settings = await getSettings();
-  if (!settings.enabled || !settings.splitEnabled) return;
+  if (!settings.enabled || !settings.splitEnabled) {
+    console.log("[perplexity-split] skipped: disabled in settings", settings);
+    return;
+  }
 
   await chrome.storage.session.set({ currentQuery: query });
 
