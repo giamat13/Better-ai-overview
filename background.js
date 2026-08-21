@@ -1,6 +1,5 @@
 importScripts("common.js");
 
-const SESSION_KEYS = ["pplxWindowId", "pplxTabId"];
 let lastHandledQuery = null;
 let lastHandledAt = 0;
 
@@ -21,88 +20,27 @@ function isGoogleSearchUrl(urlString) {
   return query ? query : null;
 }
 
-async function findDisplayForWindow(win) {
-  const displays = await chrome.system.display.getInfo();
-  const centerX = (win.left ?? 0) + (win.width ?? 0) / 2;
-  const centerY = (win.top ?? 0) + (win.height ?? 0) / 2;
-  const match = displays.find((d) => {
-    const b = d.workArea;
-    return centerX >= b.left && centerX <= b.left + b.width && centerY >= b.top && centerY <= b.top + b.height;
-  });
-  return match || displays[0];
-}
-
-async function openOrUpdatePerplexity(query, sourceTabId) {
+async function showQueryInSidePanel(query, tabId) {
   const settings = await getSettings();
   if (!settings.enabled || !settings.splitEnabled) return;
 
-  let sourceTab;
+  await chrome.storage.session.set({ currentQuery: query });
+
   try {
-    sourceTab = await chrome.tabs.get(sourceTabId);
+    await chrome.sidePanel.setOptions({ tabId, path: "sidepanel.html", enabled: true });
   } catch {
-    return;
-  }
-  let sourceWindow;
-  try {
-    sourceWindow = await chrome.windows.get(sourceTab.windowId);
-  } catch {
-    return;
+    // Tab may already be gone by the time this resolves — nothing to do.
   }
 
-  const display = await findDisplayForWindow(sourceWindow);
-  const work = display.workArea;
-  const panelWidth = Math.min(settings.panelWidth, Math.round(work.width * 0.6));
+  // Only works if the panel is already open (or this call happens to still be
+  // inside the user gesture that triggered the navigation); Chrome requires a
+  // user gesture to auto-open the panel, so the user opens it once via the
+  // toolbar icon and it then stays in sync with every search automatically.
+  chrome.sidePanel.open({ tabId }).catch(() => {});
 
-  const pplxRect = {
-    left: work.left + work.width - panelWidth,
-    top: work.top,
-    width: panelWidth,
-    height: work.height,
-  };
-
-  if (settings.resizeMainWindow) {
-    const mainRect = {
-      left: work.left,
-      top: work.top,
-      width: work.width - panelWidth,
-      height: work.height,
-    };
-    chrome.windows.update(sourceWindow.id, mainRect).catch(() => {});
-  }
-
-  const url = perplexitySearchUrl(query);
-  const session = await chrome.storage.session.get(SESSION_KEYS);
-
-  if (session.pplxWindowId) {
-    try {
-      await chrome.windows.get(session.pplxWindowId);
-      await chrome.tabs.update(session.pplxTabId, { url });
-      await chrome.windows.update(session.pplxWindowId, {
-        left: pplxRect.left,
-        top: pplxRect.top,
-        width: pplxRect.width,
-        height: pplxRect.height,
-      });
-      return;
-    } catch {
-      // Stale window/tab id (user closed it) — fall through and create a new one.
-    }
-  }
-
-  const created = await chrome.windows.create({
-    url,
-    type: "popup",
-    left: pplxRect.left,
-    top: pplxRect.top,
-    width: pplxRect.width,
-    height: pplxRect.height,
-    focused: false,
-  });
-
-  await chrome.storage.session.set({
-    pplxWindowId: created.id,
-    pplxTabId: created.tabs[0].id,
-  });
+  // Nudge an already-open panel directly, in case its own storage read raced
+  // the write above.
+  chrome.runtime.sendMessage({ type: "query-update", query }).catch(() => {});
 }
 
 function processQuery(query, tabId) {
@@ -111,7 +49,7 @@ function processQuery(query, tabId) {
   lastHandledQuery = query;
   lastHandledAt = now;
 
-  openOrUpdatePerplexity(query, tabId);
+  showQueryInSidePanel(query, tabId);
 }
 
 function handleNavigation(details) {
@@ -136,9 +74,6 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   }
 });
 
-chrome.windows.onRemoved.addListener(async (windowId) => {
-  const session = await chrome.storage.session.get(SESSION_KEYS);
-  if (session.pplxWindowId === windowId) {
-    await chrome.storage.session.remove(SESSION_KEYS);
-  }
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
 });

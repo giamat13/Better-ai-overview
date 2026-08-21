@@ -6,11 +6,23 @@
   "description": "On every Google search, opens a small Perplexity answer window docked to the side, and relabels Google's AI Overview box as \"Gemini\".",
   "permissions": [
     "storage",
-    "system.display",
-    "webNavigation"
+    "webNavigation",
+    "sidePanel",
+    "declarativeNetRequestWithHostAccess"
+  ],
+  "host_permissions": [
+    "https://www.perplexity.ai/*"
   ],
   "background": {
     "service_worker": "background.js"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "declarative_net_request": {
+    "rule_resources": [
+      { "id": "perplexity_frame", "enabled": true, "path": "rules.json" }
+    ]
   },
   "content_scripts": [
     {
@@ -58,7 +70,6 @@
     }
   ],
   "action": {
-    "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
