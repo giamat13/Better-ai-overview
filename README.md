@@ -15,7 +15,8 @@ A Chrome extension (Manifest V3) that:
 
 1. Open `chrome://extensions`.
 2. Enable **Developer mode** (top-right toggle).
-3. Click **Load unpacked** and select the `extension/` folder in this repo.
+3. Click **Load unpacked** and select this repo's folder (the one containing
+   `manifest.json`).
 4. Go to `google.com` and run a search — the Perplexity side window should
    open automatically, and any "AI Overview" box will read "Gemini".
 
