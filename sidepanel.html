@@ -1,0 +1,140 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Perplexity</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+        color: #1f1f1f;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 10px;
+        border-bottom: 1px solid #e5e5e5;
+        flex: 0 0 auto;
+      }
+      header .title {
+        font-size: 13px;
+        font-weight: 600;
+      }
+      header .actions button {
+        border: none;
+        background: transparent;
+        cursor: pointer;
+        font-size: 15px;
+        padding: 4px 6px;
+        border-radius: 4px;
+        line-height: 1;
+      }
+      header .actions button:hover {
+        background: #f0f0f0;
+      }
+      #settingsPanel {
+        border-bottom: 1px solid #e5e5e5;
+        padding: 10px;
+        flex: 0 0 auto;
+      }
+      #settingsPanel[hidden] {
+        display: none;
+      }
+      #settingsPanel label.row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 6px 0;
+        font-size: 12.5px;
+      }
+      #settingsPanel .field {
+        padding: 6px 0;
+        font-size: 12.5px;
+      }
+      #settingsPanel textarea {
+        width: 100%;
+        box-sizing: border-box;
+        margin-top: 4px;
+        font-family: inherit;
+        font-size: 12px;
+        resize: vertical;
+        min-height: 42px;
+      }
+      #settingsPanel .hint {
+        color: #666;
+        font-size: 11px;
+        margin-top: 4px;
+      }
+      main {
+        position: relative;
+        flex: 1 1 auto;
+        min-height: 0;
+      }
+      #pplxFrame {
+        width: 100%;
+        height: 100%;
+        border: none;
+        display: block;
+      }
+      #emptyState {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 20px;
+        color: #666;
+        font-size: 13px;
+      }
+      #emptyState[hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <span class="title">Perplexity</span>
+      <div class="actions">
+        <button id="openExternal" title="Open in a new tab">⧉</button>
+        <button id="toggleSettings" title="Settings">⚙</button>
+      </div>
+    </header>
+
+    <div id="settingsPanel" hidden>
+      <label class="row">
+        <span>Enable extension</span>
+        <input type="checkbox" id="enabled" />
+      </label>
+      <label class="row">
+        <span>Sync this panel to Google searches</span>
+        <input type="checkbox" id="splitEnabled" />
+      </label>
+      <label class="row">
+        <span>Rename "AI Overview" to "Gemini"</span>
+        <input type="checkbox" id="renameEnabled" />
+      </label>
+      <div class="field">
+        <span>Extra "AI Overview" labels to catch (one per line)</span>
+        <textarea id="customLabels" placeholder="e.g. תשובה שנוצרה על ידי AI"></textarea>
+        <div class="hint">Use this if Google shows a different exact label in your language.</div>
+      </div>
+    </div>
+
+    <main>
+      <iframe id="pplxFrame" src="about:blank" title="Perplexity answer"></iframe>
+      <div id="emptyState">Run a Google search to see the Perplexity answer here.</div>
+    </main>
+
+    <script src="common.js"></script>
+    <script src="sidepanel.js"></script>
+  </body>
+</html>

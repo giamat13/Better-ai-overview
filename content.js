@@ -79,6 +79,24 @@ function notifyBackgroundOfQuery() {
   if (query) chrome.runtime.sendMessage({ type: "google-search", query }).catch(() => {});
 }
 
+// Chrome only allows the side panel to auto-open in direct response to a real
+// user gesture — never from a background script reacting to a page load. A
+// click anywhere on this page IS such a gesture, so piggyback on every click
+// (without interfering with it — no preventDefault/stopPropagation, so normal
+// links, buttons and search results keep working exactly as before) to ask the
+// background worker to open the panel. This makes "click anywhere on the
+// results page" effectively open it, instead of requiring the toolbar icon.
+function armClickToOpenPanel() {
+  document.addEventListener(
+    "click",
+    () => {
+      console.log("[perplexity-split] click seen, notifying background");
+      chrome.runtime.sendMessage({ type: "page-click" }).catch((e) => console.log("[perplexity-split] sendMessage failed", e));
+    },
+    { capture: true }
+  );
+}
+
 chrome.storage.sync.get({ enabled: true, renameEnabled: true, customLabels: [] }, (settings) => {
   customPatterns = (settings.customLabels || [])
     .map((s) => s.trim())
@@ -89,3 +107,4 @@ chrome.storage.sync.get({ enabled: true, renameEnabled: true, customLabels: [] }
 });
 
 notifyBackgroundOfQuery();
+armClickToOpenPanel();
